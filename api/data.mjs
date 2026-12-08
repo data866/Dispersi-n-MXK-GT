@@ -167,7 +167,8 @@ export default async function handler(req, res) {
     }));
   }
 
-  if (!getSession(req)) {
+  const session=await getSession(req).catch(()=>null);
+  if (!session?.permissions.principal) {
     res.statusCode = 401;
     return res.end(JSON.stringify({error: 'Inicia sesión para consultar el dashboard.'}));
   }

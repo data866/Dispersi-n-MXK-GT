@@ -8,8 +8,8 @@ const {ORIGIN,seal,unseal,newSession,getSession,sameOrigin,sessionCookie}=await 
 const {moduleAssertion}=await import('../lib/module-assertion.mjs');
 const {centralEmail}=await import('./central-session-copy.mjs');
 const identity={email:'test0@example.test',sub:'fictitious-sub',exp:Math.floor(Date.now()/1000)+3600};
-test('production host-only session is accepted and does not accept the Preview audience',()=>{
- assert.equal(ORIGIN,'https://dispersi-n-mxk-gt.vercel.app');const p=newSession(identity),cookie='__Host-mxkgt='+seal(p);assert.equal(getSession({headers:{cookie}}).email,identity.email);assert.equal(unseal(seal({...p,aud:'https://dispersi-n-mxk-gt-git-demo-acceso-sobre-dashbo-9f7f29-data-3272.vercel.app'})),null);assert.ok(sessionCookie(p).includes('Secure; HttpOnly; SameSite=Lax'));assert.equal(sameOrigin({headers:{origin:ORIGIN}}),true);assert.equal(sameOrigin({headers:{origin:'https://untrusted.example'}}),false);
+test('production host-only session is accepted and does not accept the Preview audience',async()=>{
+ assert.equal(ORIGIN,'https://dispersi-n-mxk-gt.vercel.app');const p=newSession(identity),cookie='__Host-mxkgt='+seal(p);assert.equal((await getSession({headers:{cookie}})).email,identity.email);assert.equal(unseal(seal({...p,aud:'https://dispersi-n-mxk-gt-git-demo-acceso-sobre-dashbo-9f7f29-data-3272.vercel.app'})),null);assert.ok(sessionCookie(p).includes('Secure; HttpOnly; SameSite=Lax'));assert.equal(sameOrigin({headers:{origin:ORIGIN}}),true);assert.equal(sameOrigin({headers:{origin:'https://untrusted.example'}}),false);
 });
 test('Production assertions are bound to issuer, audience, GET path and fresh key',()=>{
  const session={email:identity.email,sub:identity.sub,expiresAt:identity.exp,permissions:{distribuidores:true}},path='/api/distribuidores-data';const token=moduleAssertion(session,path),req={method:'GET',url:path,headers:{authorization:'Bearer '+token}};assert.equal(centralEmail(req),identity.email);assert.equal(centralEmail({...req,url:'/api/distribuidores-pii'}),null);assert.equal(centralEmail({...req,method:'POST'}),null);

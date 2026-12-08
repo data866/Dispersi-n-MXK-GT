@@ -1,6 +1,6 @@
 import {createPrivateKey,sign,createHash} from 'node:crypto';
 import {getSession,ORIGIN} from '../lib/session.mjs';
-const CARTERA_ORIGIN='https://cartera-guatemala-fpk4dnm6e-data-3272.vercel.app';
+const CARTERA_ORIGIN='https://cartera-guatemala-1ssaqt2bx-data-3272.vercel.app';
 const ROUTES={'':'/api/dashboard','dashboard':'/api/dashboard','api/cartera-gt-live':'/api/cartera-gt-live','api/cobranza-gt-live':'/api/cobranza-gt-live','api/cartera-gt-descarga':'/api/cartera-gt-descarga'};
 export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
@@ -14,7 +14,7 @@ export default async function handler(req,res){
   res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({error}));
  };
  if(req.method!=='GET')return fail(405,'Solo consulta.');
- const session=getSession(req);
+ const session=await getSession(req).catch(()=>null);
  if(!session)return fail(401,'Sesión central requerida.');
  if(process.env.VERCEL_ENV!=='production'||process.env.VERCEL_GIT_COMMIT_REF!=='main')return fail(503,'Despliegue no autorizado.');
  try{
@@ -31,7 +31,7 @@ export default async function handler(req,res){
   const signedPath=target.pathname+target.search,now=Math.floor(Date.now()/1000);
   const key=createPrivateKey({key:Buffer.from(process.env.MXK_CARTERA_PRIVATE_KEY || '','base64'),format:'der',type:'pkcs8'});
   if(key.asymmetricKeyType!=='ed25519')return fail(503,'Clave no válida.');
-  const payload={iss:ORIGIN,aud:'maxikash:cartera:production',module:'cartera',email:session.email,sub:session.sub,iat:now,exp:Math.min(now+30,session.expiresAt),request:createHash('sha256').update('GET\n'+signedPath).digest('base64url')};
+  const payload={iss:ORIGIN,aud:'maxikash:cartera:production',module:'cartera',email:session.email,permissions:session.permissions,sub:session.sub,iat:now,exp:Math.min(now+30,session.expiresAt),request:createHash('sha256').update('GET\n'+signedPath).digest('base64url')};
   const value='MXK1.'+Buffer.from(JSON.stringify(payload)).toString('base64url');
   const oidcToken=req.headers['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN;
   if(!oidcToken)return fail(503,'Identidad de Producción del portal no disponible.');

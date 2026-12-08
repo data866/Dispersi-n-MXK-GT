@@ -9,6 +9,12 @@
     },
     "api/cartera.mjs": {
       "maxDuration": 60
+    },
+    "api/auth.mjs": {
+      "maxDuration": 60
+    },
+    "api/access-admin.mjs": {
+      "maxDuration": 60
     }
   },
   "rewrites": [

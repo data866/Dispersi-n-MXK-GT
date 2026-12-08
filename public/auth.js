@@ -19,7 +19,7 @@ async function start(session) {
  ui.getElementById('logout').onclick=async()=>{try{await post({action:'logout'});location.reload();}catch(e){alert(e.message);}};
  if(session.permissions.administrar){
   const button=document.createElement('button');button.textContent='Administración de accesos';ui.querySelector('section').insertBefore(button,ui.getElementById('logout'));
-  button.onclick=async()=>{try{const r=await fetch('/api/auth?view=permissions',{cache:'no-store'});const result=await r.json();if(!r.ok)throw new Error(result.error);const target=ui.getElementById('permissions');target.replaceChildren();const table=document.createElement('table');const head=table.createTHead().insertRow();for(const label of ['Usuario','Principal','Distribuidores','Cartera','Descarga Cartera','Administra']){const cell=document.createElement('th');cell.textContent=label;head.append(cell);}for(const user of result.users){const row=table.insertRow();for(const value of [user.email,...['principal','distribuidores','cartera','descargaCartera','administrar'].map(k=>user[k]?'Sí':'—')])row.insertCell().textContent=value;}target.append(table);ui.querySelector('dialog').showModal();}catch(e){alert(e.message);}};
+  button.onclick=async()=>{try{const {openAccessAdmin}=await import('/access-admin.mjs');await openAccessAdmin(ui);}catch(e){alert(e.message);}};
  }
  ui.getElementById('close').onclick=()=>ui.querySelector('dialog').close();
  const {summaryView}=await import('/summary-view.mjs');window.summaryView=summaryView;
