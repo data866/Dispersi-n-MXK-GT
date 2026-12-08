@@ -6,7 +6,7 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  const fail=(status,error)=>{res.statusCode=status;res.setHeader('Content-Type','application/json; charset=utf-8');return res.end(JSON.stringify({error}));};
  if(req.method!=='GET'){res.setHeader('Allow','GET');return fail(405,'Las modificaciones de permisos están deshabilitadas.');}
- const session=getSession(req);
+ const session=await getSession(req).catch(()=>null);
  if(!session)return fail(401,'Sesión central requerida.');
  if(!session.permissions.distribuidores)return fail(403,'No tienes acceso a Distribuidores.');
  const incoming=new URL(req.url,ORIGIN);

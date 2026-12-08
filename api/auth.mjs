@@ -1,8 +1,7 @@
-import {modulePublicKey} from '../lib/module-public-key.mjs';
-import {previewWorkloadToken} from '../lib/preview-workload.mjs';
+import {recordAccess} from "../lib/access-store.mjs";
 import {OAuth2Client} from 'google-auth-library';
 import {getPolicy, permissions} from '../lib/policy.mjs';
-import {ORIGIN, getSession, challenge, sessionCookie, cookieValue, unseal, sameOrigin, newSession} from '../lib/session.mjs';
+import {ORIGIN, getSession, challenge, sessionCookie, cookieValue, unseal, sameOrigin, newSession, refreshSession} from '../lib/session.mjs';
 const googleClient = new OAuth2Client();
 const CHALLENGE_COOKIE = '__Host-mxkgt-login';
 export default async function handler(req, res) {
@@ -12,18 +11,13 @@ export default async function handler(req, res) {
   const send = (status,body) => {res.statusCode=status;return res.end(JSON.stringify(body));};
   try {
     const clientId = process.env.GOOGLE_CLIENT_ID;
-    if (!clientId || process.env.VERCEL_ENV === 'production') return send(503,{error:'Acceso Preview pendiente de configurar.'});
+    if (!clientId) return send(503,{error:'Acceso pendiente de configurar.'});
     if (req.method === 'GET') {
-      const session = getSession(req);
-      if(new URL(req.url,ORIGIN).searchParams.get('view')==='module-key'){
-        if(!session)return send(401,{error:'Sesión requerida.'});
-        if(!session.permissions.administrar||session.email!=='data@maxikash.mx')return send(403,{error:'Acceso exclusivo del administrador de permisos.'});
-        return send(200,{...modulePublicKey(),environment:'preview',oidcAvailable:!!(await previewWorkloadToken())});
-      }
+      const session = await getSession(req);
       if (new URL(req.url,ORIGIN).searchParams.get('view') === 'permissions') {
         if (!session) return send(401,{error:'Sesión requerida.'});
         if (!session.permissions.administrar) return send(403,{error:'Acceso exclusivo del administrador de permisos.'});
-        return send(200,{users:Object.entries(getPolicy()).map(([email,rights])=>({email,...rights})),readOnly:true});
+        return send(200,{users:Object.entries(await getPolicy()).map(([email,rights])=>({email,...rights})),readOnly:false});
       }
       if (session) return send(200,{session});
       const login = challenge();
@@ -36,8 +30,19 @@ export default async function handler(req, res) {
     let body=req.body;
     if (typeof body === 'string') {if(body.length>20000)return send(413,{error:'Solicitud demasiado grande.'});body=JSON.parse(body);}
     if (body?.action === 'logout') {
+      const current=await getSession(req);
+      if(body.sessionId && current && body.sessionId!==current.sessionId)return send(200,{ok:true,sessionChanged:true});
       res.setHeader('Set-Cookie',[sessionCookie(null,0),sessionCookie(null,0,CHALLENGE_COOKIE)]);
       return send(200,{ok:true});
+    }
+    if (body?.action === 'activity') {
+      const current=await getSession(req);
+      if (!current) return send(401,{error:'La sesión venció por inactividad. Inicia sesión de nuevo.'});
+      if(body.sessionId && body.sessionId!==current.sessionId)return send(409,{error:'La sesión cambió. Recarga la página.'});
+      const renewed = await refreshSession(req, body.idleForMs ?? 0);
+      if (!renewed) return send(400,{error:'Actividad no válida.'});
+      res.setHeader('Set-Cookie',sessionCookie(renewed.payload));
+      return send(200,{session:renewed.session});
     }
     if (body?.action !== 'login') return send(405,{error:'No se permiten cambios de usuarios o permisos en esta etapa.'});
     const pending = unseal(cookieValue(req,CHALLENGE_COOKIE));
@@ -48,8 +53,11 @@ export default async function handler(req, res) {
       identity=ticket.getPayload();
       if (!identity?.sub || identity.email_verified !== true || identity.nonce !== pending.nonce || identity.exp <= Date.now()/1000) throw new Error('Identidad no válida');
     } catch {return send(401,{error:'Google no pudo validar la identidad. Intenta iniciar sesión de nuevo.'});}
-    if (!permissions(identity.email)) return send(403,{error:'Esta cuenta no tiene acceso autorizado a MAXIKASH Guatemala.'});
+    if (!await permissions(identity.email)) {await recordAccess('Acceso rechazado',identity.email.toLowerCase());return send(403,{error:'Esta cuenta no tiene acceso autorizado a MAXIKASH Guatemala.'});}
+    await recordAccess('Inicio de sesión',identity.email.toLowerCase());
     res.setHeader('Set-Cookie',[sessionCookie(newSession(identity)),sessionCookie(null,0,CHALLENGE_COOKIE)]);
     return send(200,{ok:true});
-  } catch {return send(503,{error:'Acceso Preview pendiente de configurar.'});}
+  } catch {return send(503,{error:'Acceso pendiente de configurar.'});}
 }
+
+
